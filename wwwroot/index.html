@@ -1,0 +1,186 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Bug Tracker</title>
+    <link rel="stylesheet" href="style.css">
+</head>
+<body>
+    <div class="container">
+        <h1>🐞 Bug Tracker</h1>
+
+        <div style="background: #fafafa; padding: 15px; border: 1px solid #eee; border-radius: 5px;">
+            <h2>Report New Bug</h2>
+            <div class="form-group">
+                <label>Description:</label>
+                <input type="text" id="desc" placeholder="Describe the bug...">
+            </div>
+            <div class="form-group">
+                <label>Programmer:</label>
+                <input type="text" id="programmer" placeholder="Who found it?">
+            </div>
+            
+            <div class="form-group">
+                <label>Date of Discovery (Optional):</label>
+                <input type="date" id="dateDiscovery">
+                <small style="color: gray;">*Leave empty for today's date</small>
+            </div>
+
+            <div class="form-group">
+                <label>Status:</label>
+                <select id="status">
+                    <option value="Open">Open</option>
+                    <option value="In Progress">In Progress</option>
+                    <option value="Fixed">Fixed</option>
+                </select>
+            </div>
+            <button onclick="addBug()">Add Bug</button>
+            <p id="msg" class="error"></p>
+        </div>
+
+        <hr>
+
+        <div class="filter-section">
+            <div style="flex-grow: 1;">
+                <label>Filter by Date:</label>
+                <input type="date" id="searchDate">
+            </div>
+            <button onclick="searchByDate()">Search</button>
+            <button onclick="loadAll()" style="background: #6c757d;">Show All</button>
+        </div>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>ID</th>
+                    <th>Description</th>
+                    <th>Date</th>
+                    <th>Programmer</th>
+                    <th>Status</th>
+                    <th>Actions</th>
+                </tr>
+            </thead>
+            <tbody id="tableBody">
+                </tbody>
+        </table>
+    </div>
+
+    <script>
+        const API_URL = "/api/bugs";
+
+        async function loadAll() {
+            try {
+                const res = await fetch(API_URL);
+                const data = await res.json();
+                renderTable(data);
+            } catch (error) {
+                console.error("Error loading bugs:", error);
+            }
+        }
+
+        async function searchByDate() {
+            const date = document.getElementById('searchDate').value;
+            if(!date) return alert("Please select a date first!");
+            
+            const res = await fetch(`${API_URL}/search?date=${date}`);
+            const data = await res.json();
+            renderTable(data);
+        }
+
+        async function addBug() {
+            const desc = document.getElementById('desc').value;
+            const prog = document.getElementById('programmer').value;
+            const status = document.getElementById('status').value;
+            // Взимаме стойността от новото поле за дата
+            const dateInput = document.getElementById('dateDiscovery').value;
+            const msg = document.getElementById('msg');
+            
+            if(!desc || !prog) {
+                msg.innerText = "Description and Programmer are required fields!";
+                return;
+            }
+            msg.innerText = "";
+
+            // Логика за датата:
+            // Ако потребителят е избрал дата -> ползваме нея.
+            // Ако НЕ е избрал -> ползваме new Date() (днешна).
+            let finalDate;
+            if (dateInput) {
+                finalDate = new Date(dateInput).toISOString();
+            } else {
+                finalDate = new Date().toISOString();
+            }
+
+            const bug = {
+                description: desc,
+                programmer: prog,
+                status: status,
+                dateOfDiscovery: finalDate // Изпращаме избраната дата
+            };
+
+            await fetch(API_URL, {
+                method: "POST",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify(bug)
+            });
+
+            // Изчистване на полетата
+            document.getElementById('desc').value = "";
+            document.getElementById('programmer').value = "";
+            document.getElementById('dateDiscovery').value = ""; // Чистим и датата
+            loadAll();
+        }
+
+        async function updateStatus(id) {
+            const newStatus = prompt("Enter new status (Open, Fixed, Closed):");
+            if(!newStatus) return;
+
+            await fetch(`${API_URL}/${id}`, {
+                method: "PATCH",
+                headers: {"Content-Type": "application/json"},
+                body: JSON.stringify(newStatus)
+            });
+            loadAll();
+        }
+
+        async function deleteBug(id) {
+            if(!confirm("Are you sure you want to delete this bug?")) return;
+            
+            await fetch(`${API_URL}?bugID=${id}`, { method: "DELETE" });
+            loadAll();
+        }
+
+        function renderTable(bugs) {
+            const tbody = document.getElementById('tableBody');
+            tbody.innerHTML = "";
+
+            if (bugs.length === 0) {
+                tbody.innerHTML = "<tr><td colspan='6' style='text-align:center'>No bugs found.</td></tr>";
+                return;
+            }
+
+            bugs.forEach(b => {
+                
+                const dateObj = new Date(b.dateOfDiscovery);
+                const dateStr = dateObj.toLocaleDateString(); 
+
+                tbody.innerHTML += `
+                    <tr>
+                        <td>${b.id}</td>
+                        <td>${b.description}</td>
+                        <td>${dateStr}</td>
+                        <td>${b.programmer}</td>
+                        <td><strong>${b.status}</strong></td>
+                        <td>
+                            <button class="edit" onclick="updateStatus(${b.id})">Edit</button>
+                            <button class="delete" onclick="deleteBug(${b.id})">Del</button>
+                        </td>
+                    </tr>`;
+            });
+        }
+
+        loadAll();
+    </script>
+</body>
+</html>
